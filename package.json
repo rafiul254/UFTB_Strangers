@@ -1,0 +1,29 @@
+{
+  "name": "uftb-strangers",
+  "version": "1.0.0",
+  "description": "Privacy-first anonymous campus chat for UFTB",
+  "license": "MIT",
+  "author": "Rafi (https://github.com/rafiul254)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rafiul254/UFTB_strangers.git"
+  },
+  "bugs": {
+    "url": "https://github.com/rafiul254/UFTB_strangers/issues"
+  },
+  "homepage": "https://github.com/rafiul254/UFTB_strangers#readme",
+  "keywords": [
+    "anonymous-chat",
+    "campus",
+    "nodejs",
+    "uftb",
+    "bangladesh"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "private": false,
+  "scripts": {
+    "start": "node server.js"
+  }
+}

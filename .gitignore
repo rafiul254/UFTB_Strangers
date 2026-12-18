@@ -1,0 +1,86 @@
+# ==============================
+# UFTB_strangers .gitignore
+# ==============================
+
+# Dependencies
+node_modules/
+jspm_packages/
+
+# Environment variables and secrets (never commit these)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+secrets/
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Runtime and process files
+pids/
+*.pid
+*.seed
+*.pid.lock
+
+# Package manager caches
+.npm
+.yarn/cache
+.pnpm-store/
+.eslintcache
+
+# Build output and coverage
+dist/
+build/
+out/
+coverage/
+.nyc_output/
+*.tsbuildinfo
+
+# Temporary files
+tmp/
+temp/
+*.tmp
+*.swp
+*.swo
+*~
+
+# Archives (do not upload zip copies of the project)
+*.zip
+*.tar
+*.tar.gz
+*.rar
+*.7z
+
+# Local data (the app keeps data in memory, but ignore any local dumps)
+*.sqlite
+*.sqlite3
+*.db
+data/
+uploads/
+
+# Docker local overrides
+docker-compose.override.yml
+
+# Operating system files
+.DS_Store
+.AppleDouble
+.LSOverride
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# Editors and IDEs
+.vscode/
+!.vscode/extensions.json
+.idea/
+*.sublime-project
+*.sublime-workspace
+*.code-workspace
