@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: uftb-strangers
+    runtime: node
+    plan: free
+    buildCommand: echo "no build step"
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: 20
+      - key: JOIN_LIMIT
+        value: 600
+      - key: HASH_SECRET
+        generateValue: true
+      - key: ADMIN_TOKEN
+        generateValue: true
+      # Turn these on only after you have tested email sending:
+      # - key: REQUIRE_VERIFICATION
+      #   value: true
+      # - key: EMAIL_MODE
+      #   value: brevo
+      # - key: EMAIL_DOMAINS
+      #   value: uftb.ac.bd
+      # - key: BREVO_API_KEY / EMAIL_FROM   (add these two in the dashboard, not in this file)
+      # - key: DEPARTMENTS
+      #   value: IRE,CSE,ICT
