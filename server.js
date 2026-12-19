@@ -101,12 +101,14 @@ function compatible(a, b) {
   if (blockUntil && blockUntil <= Date.now()) blockedPairs.delete(key);
   return interest && blockUntil <= Date.now() && skipUntil <= Date.now();
 }
+const STALE_WAIT_MS = Number(process.env.STALE_WAIT_MS || 30000), STALE_CHAT_MS = Number(process.env.STALE_CHAT_MS || 75000);
+const isFresh = p => !!p && Date.now() - (p.lastSeen || 0) < STALE_WAIT_MS;
 function matchWaiting() {
   let attempts = queue.length;
   while (queue.length && attempts-- > 0) {
     const aId = queue.shift(), a = people.get(aId);
-    if (!a || a.room || !a.waiting) continue;
-    const index = queue.findIndex(id => { const b = people.get(id); return b && b.waiting && !b.room && compatible(a, b); });
+    if (!a || a.room || !a.waiting || !isFresh(a)) continue;
+    const index = queue.findIndex(id => { const b = people.get(id); return b && b.waiting && !b.room && isFresh(b) && compatible(a, b); });
     if (index < 0) { queue.push(aId); continue; }
     const bId = queue.splice(index, 1)[0], b = people.get(bId), roomId = crypto.randomUUID();
     const room = { id: roomId, members: [aId, bId], messages: [], closed: false, createdAt: Date.now(), lastActivity: Date.now(), idExchange: null };
@@ -331,6 +333,11 @@ const server = http.createServer(async (req, res) => {
   });
 });
 
+// Drop ghosts quickly: closed tabs, dead phones and lost connections must never be matched with real people.
+setInterval(() => {
+  const now = Date.now();
+  for (const [sid, p] of people) if (p.lastSeen < now - (p.room ? STALE_CHAT_MS : STALE_WAIT_MS)) { disconnect(sid, 'inactive'); people.delete(sid); }
+}, 5000).unref();
 // Expire abandoned anonymous sessions and temporary matchmaking state.
 setInterval(() => {
   presenceCounts();
