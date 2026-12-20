@@ -19,7 +19,7 @@
 
 ---
 
-UFTB_strangers pairs two students at random for a text conversation. Neither side sees a name, address, profile or social account. If both students agree, they can exchange only their university student ID, which is the sole way to find each other in real life.
+UFTB_strangers pairs two students at random for a text conversation. Neither side sees a name, address, profile or social account. **No registration or student ID is needed to start chatting. Student IDs are not exchanged in the app.**
 
 > **Status:** pilot / early release. This is an independent student project and is not an official UFTB service unless the university authorizes it.
 
@@ -47,21 +47,19 @@ UFTB_strangers pairs two students at random for a text conversation. Neither sid
 
 **Chat**
 - Live random matching with optional interest tags (tech, music, movies, gaming, books, campus life, career, food, sports).
-- Interest and department preferences relax after about 25 seconds, so nobody waits forever.
-- Text-only chat in any language, with a Bangla / English interface toggle.
+- Text-only chat in any language, with an English / বাংলা interface toggle. The interface toggle does not change chat language or matching.
+- Light / dark theme toggle.
 - Skip, block and report controls.
-- Question of the day, random icebreakers and a dice button.
+- Icebreaker button cycles through preset questions in the selected interface language and inserts a question into the chat.
 - Live online counter.
 
 **Safety and anonymity**
-- Server-side filter for requests or disclosures of names, addresses, social handles, links and phone numbers. A violation ends the chat for both people immediately and shows a warning popup.
-- Student IDs cannot be typed into chat. They can only be shared through a **mutual-consent exchange**: neither ID is revealed until both students agree and submit their own.
-- Optional university-email verification (6-digit code). Only a hash of the email is stored.
-- Per-session message rate limit, per-IP join limit, request size cap and a session cap.
-- Strict static file allowlist, Content-Security-Policy and other security headers. Message text is rendered with `textContent`, never as HTML.
+- Server-side filter for common requests or disclosures of names, addresses, social handles, links, phone numbers and student IDs. A detected violation ends the chat for both people immediately and shows a warning popup.
+- Student IDs cannot be exchanged in the app. Do not share student IDs, names, addresses, social/contact details or links in chat.
+- Per-session message rate limit, request-size cap, Content-Security-Policy and other security headers. Message text is rendered with `textContent`, never as HTML.
 
 **Moderation**
-- Password-protected dashboard at `/admin` with live statistics, recent reports (including the last 12 messages of the reported chat), and ban / unban actions.
+- Token-protected dashboard at `/admin` with live statistics and recent report reasons. It does not show chat transcripts or provide ban / unban actions.
 
 **Design**
 - UFTB crest and a navy and green theme that follows the university's visual identity. Responsive for phones and desktops.
@@ -76,7 +74,7 @@ UFTB_strangers pairs two students at random for a text conversation. Neither sid
 flowchart LR
     A["Student A browser"]
     B["Student B browser"]
-    M["Moderator dashboard (/admin)"]
+    M["Admin dashboard (/admin)"]
     E["Brevo email API (optional)"]
 
     subgraph S["Node.js server (single instance)"]
@@ -94,7 +92,7 @@ flowchart LR
 
     A -->|"HTTPS polling"| API
     B -->|"HTTPS polling"| API
-    M -->|"Bearer token"| API
+    M -->|"Admin session cookie"| API
     V -.->|"one-time code"| E
 ```
 
@@ -125,10 +123,10 @@ sequenceDiagram
     B->>S: Join (interests, optional token)
     S-->>A: Matched in an anonymous room
     S-->>B: Matched in an anonymous room
-    A->>S: Send message
-    S->>S: Run safety filter
+    A->>S: Send message or request an icebreaker
+    S->>S: Run safety filter on user message
     alt Message is clean
-        S-->>B: Deliver message
+        S-->>B: Deliver message / icebreaker
     else Rule violation
         S-->>A: Warning popup
         S-->>B: Connection lost
@@ -141,33 +139,11 @@ sequenceDiagram
 flowchart TD
     M["New message"] --> L{"1 to 1000 characters?"}
     L -- No --> X1["Rejected"]
-    L -- Yes --> I{"Looks like a student ID?"}
-    I -- Yes --> E["Redirect to mutual ID exchange"]
-    I -- No --> P{"Name, address, social or contact pattern?"}
+    L -- Yes --> P{"Name, address, student ID, social or contact pattern?"}
     P -- Yes --> K["Close chat for both users"]
     P -- No --> R{"Within rate limit?"}
     R -- No --> X2["Ask user to slow down"]
     R -- Yes --> D["Deliver to partner"]
-```
-
-### Mutual student ID exchange
-
-```mermaid
-sequenceDiagram
-    participant A as Student A
-    participant S as Server
-    participant B as Student B
-
-    A->>S: Request exchange (A's ID kept hidden)
-    S-->>B: Incoming request
-    alt B agrees
-        B->>S: Accept and submit B's ID
-        S-->>A: Reveal B's ID
-        S-->>B: Reveal A's ID
-    else B declines
-        B->>S: Decline
-        S-->>A: Declined, nothing revealed
-    end
 ```
 
 ---
@@ -177,10 +153,10 @@ sequenceDiagram
 | Allowed | Not allowed |
 | --- | --- |
 | Normal conversation on any topic | Asking for or sharing a real name |
-| Sharing a student ID through the in-chat mutual exchange | Asking for or sharing an address or location |
-| Choosing interests and an optional department preference | Sharing social media handles, links, emails or phone numbers |
+| Choosing interests | Asking for or sharing an address or location |
+| Chatting in any language | Sharing a student ID, social media handle, link, email or phone number |
 
-A student who wants to find the other person later must search using the exchanged student ID.
+Student IDs are not collected or exchanged in the chat. A student who wants to keep chatting should continue anonymously in the app; it does not reveal student IDs.
 
 ---
 
@@ -201,12 +177,13 @@ A student who wants to find the other person later must search using the exchang
 
 ```
 UFTB_strangers/
-├── server.js        # HTTP server, matching, filters, verification, admin API
+├── server.js        # HTTP server, matching, filters, admin API
 ├── index.html       # Main application page
-├── app.js           # Client logic (chat, ID exchange, verification, icebreakers)
+├── app.js           # Client logic (chat, language, theme and icebreakers)
 ├── styles.css       # UFTB-themed styles
-├── admin.html       # Moderation dashboard page
-├── admin.js         # Moderation dashboard logic
+├── admin.html       # Admin dashboard page
+├── admin.js         # Admin dashboard logic
+├── admin.css        # Admin dashboard styles
 ├── uftb-mark.png    # University crest
 ├── Dockerfile       # Container build
 ├── render.yaml      # Render blueprint
@@ -242,11 +219,11 @@ All settings are optional environment variables.
 | `PORT` | `3000` | Port to listen on (set automatically by most hosts). |
 | `JOIN_LIMIT` | `60` | Maximum joins per minute per IP. Raise it (for example `600`) because campus networks share IPs. |
 | `MAX_PEOPLE` | `5000` | Maximum concurrent sessions. |
-| `STUDENT_ID_REGEX` | loose rule | Exact UFTB student ID format, for example `^\d{7}$`. |
+| `STUDENT_ID_REGEX` | loose rule | Student IDs are not used for exchange; do not enable an ID-collection or exchange flow. |
 | `DEPARTMENTS` | off | Comma-separated list, for example `IRE,CSE,ICT`. Enables the optional department preference. |
 | `ADMIN_TOKEN` | off | Enables the `/admin` dashboard. Use a long random value. |
 | `HASH_SECRET` | random | Required in production so verification tokens and bans survive restarts. |
-| `REQUIRE_VERIFICATION` | `false` | Require a university-email code before chatting. |
+| `REQUIRE_VERIFICATION` | `false` | Require a university-email code before chatting. Chat should not require a student ID. |
 | `EMAIL_DOMAINS` | `uftb.ac.bd` | Allowed email domains (subdomains are accepted). |
 | `EMAIL_MODE` | `console` | `console` prints codes to the log (testing only); `brevo` sends real emails. |
 | `BREVO_API_KEY`, `EMAIL_FROM`, `EMAIL_FROM_NAME` | none | Brevo credentials. `EMAIL_FROM` must be a verified sender. |
@@ -257,11 +234,20 @@ Never commit secrets to the repository. Set them in your hosting provider's dash
 
 ## Deployment
 
-This is a server application, so static hosts such as GitHub Pages will not work. It needs an always-on Node.js host running **a single instance**.
+This is a server application, so static hosts such as GitHub Pages will not work. It needs a Node.js host running **a single instance**.
 
-The repository includes a `render.yaml` blueprint and a `Dockerfile`. See [DEPLOY.md](DEPLOY.md) for the full step-by-step guide, including keeping a free Render service awake and enabling email verification.
+The repository includes a `render.yaml` blueprint and a `Dockerfile`. See [DEPLOY.md](DEPLOY.md) for the full step-by-step guide, including keeping a free Render service awake and configuring the admin dashboard.
 
 Health check endpoint: `GET /health`
+
+### Optional free Render keep-awake monitor
+
+1. Create a free UptimeRobot account and choose **Add New Monitor**.
+2. Select **HTTP(s)**, name it `UFTB_strangers`, and set the URL to `https://uftb-strangers.onrender.com/health`.
+3. Set the check interval to **5 minutes** and add an email alert.
+4. Save it and confirm the endpoint returns HTTP 200 with `{"status":"ok"}`.
+
+A successful request every five minutes should reset Render's 15-minute idle timer while the monitor is reaching the service. This is a workaround, **not an uptime guarantee**: monitor failures, Render restarts, or service suspension can still cause downtime. Free instance hours are shared across the Render workspace. For reliable always-on availability, use an always-on paid compute plan.
 
 ---
 
@@ -269,30 +255,30 @@ Health check endpoint: `GET /health`
 
 1. Set `ADMIN_TOKEN` in the environment.
 2. Open `https://<your-domain>/admin` and sign in with the token.
-3. Review reports, check the message snapshot, and ban repeat offenders.
+3. Review live statistics and recent report reasons.
 
-Bans apply to the verified email when verification is on. Without verification they apply to a browser identifier and are easy to bypass, so enable verification before a wide launch.
+The current dashboard does not include the last 12 messages of a reported chat or ban / unban actions. Reports contain the selected reason and timestamp only; they are held in memory and are not a staffed moderation queue. Establish a human safety-escalation route before a wide launch.
 
 ---
 
 ## Privacy and data handling
 
 - Chat messages are held in server memory only and are deleted when a room ends. They are never written to disk.
-- When a user **reports** a chat, the last 12 messages are kept in memory for moderators. The report dialog tells users this.
-- Verification emails are stored only as a keyed hash. They are never shown to other students.
-- Exchanged student IDs are visible only to the two participants and only after both consent.
-- Reports, bans, queues and presence data reset when the server restarts.
+- Reports retain the selected reason and timestamp, not reported chat messages.
+- Student IDs are not collected or exchanged by the chat flow.
+- Verification emails, if configured in a deployment, are handled according to that deployment's settings.
+- Reports, queues and presence data reset when the server restarts.
 
-The code is open source, so the safety filter rules are public. Security does not depend on keeping them secret: filtering runs on the server, and verification, rate limits and moderation back it up.
+The code is open source, so the safety filter rules are public. Security does not depend on keeping them secret: filtering runs on the server, but the pattern-based filter cannot catch every misspelled, coded or indirect disclosure.
 
 ---
 
 ## Known limitations
 
 - **No text filter can catch everything.** Misspellings, code words and indirect hints can bypass it, and some harmless text may be flagged. Keep Report and Block easy to reach.
-- **Student IDs are self-reported.** Email verification proves access to a UFTB mailbox, not ownership of a particular ID.
+- **Student IDs are not exchanged.** No ID is needed to start chatting and the app does not reveal an ID to either person.
 - **Single instance only.** Queues, rooms and bans live in process memory, so running several replicas would split users into separate groups.
-- **Free hosting sleeps.** Active chats are lost when a free instance restarts or spins down.
+- **Free hosting sleeps.** Active chats are lost when a free instance restarts or spins down. A monitoring ping may prevent idle spin-down while it reaches the service but cannot guarantee continuous availability.
 - **Polling, not WebSockets.** It is simple and reliable at pilot scale but uses more requests than a socket-based design.
 
 Obtain university authorization and define a moderation and privacy policy before announcing the service campus-wide.
@@ -303,7 +289,7 @@ Obtain university authorization and define a moderation and privacy policy befor
 
 - [ ] Persistent bans and reports (Redis or PostgreSQL)
 - [ ] WebSocket transport and multi-instance support
-- [ ] Verified link between email and student ID with university cooperation
+- [ ] Verified link between email and student ID with university cooperation (only if the feature is intentionally reintroduced and approved)
 - [ ] Automatic temporary suspension after repeated reports
 - [ ] Department and batch based matching modes
 - [ ] Automated tests and CI
@@ -330,7 +316,7 @@ Please open an issue first to discuss larger changes, and keep the project depen
     <td align="center">
       <a href="https://github.com/rafiul254">
         <img src="https://github.com/rafiul254.png" width="100" alt="Rafi"><br>
-        <b>Rafi</b>
+        <b>Rafiul Islam</b>
       </a><br>
       Developer and maintainer
     </td>

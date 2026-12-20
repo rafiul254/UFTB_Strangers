@@ -1,33 +1,6 @@
-const out = document.getElementById('out');
-let token = sessionStorage.getItem('uftbAdmin') || '';
-const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
-async function call(path, body) {
-  const r = await fetch(path, { method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: body ? JSON.stringify(body) : undefined });
-  return { status: r.status, data: await r.json() };
-}
-function login(msg) {
-  out.replaceChildren();
-  const f = el('form', 'admin-card'); f.append(el('div', 'meta', msg || 'Enter the admin token'));
-  const i = el('input', 'dialog-input'); i.type = 'password'; i.placeholder = 'ADMIN_TOKEN'; const b = el('button', 'primary-btn', 'Sign in'); b.type = 'submit';
-  f.append(i, b); f.onsubmit = e => { e.preventDefault(); token = i.value; sessionStorage.setItem('uftbAdmin', token); load(); }; out.append(f);
-}
-async function act(path, body) { await call(path, body); load(); }
-async function load() {
-  let res; try { res = await call('/api/admin/overview'); } catch (e) { return login('Network error'); }
-  if (res.status !== 200) { sessionStorage.removeItem('uftbAdmin'); return login(res.status === 404 ? 'Admin is disabled (ADMIN_TOKEN not set).' : 'Wrong token or too many attempts.'); }
-  const d = res.data; out.replaceChildren();
-  const stats = el('div', 'admin-stats');
-  [['Online', d.presence.online], ['Chatting', d.presence.chatting], ['Waiting', d.waiting], ['Active rooms', d.activeRooms], ['Bans', d.bans.length]].forEach(([k, v]) => { const s = el('div', 'admin-stat'); s.append(el('b', '', String(v)), el('span', '', k)); stats.append(s); });
-  out.append(stats, el('div', 'meta', 'Verification: ' + (d.verification ? 'ON (bans apply to verified emails)' : 'OFF (bans are easy to bypass)') + '. Data lives in memory and resets on restart.'));
-  out.append(el('h2', '', 'Recent reports'));
-  if (!d.reports.length) out.append(el('div', 'meta', 'No reports yet.'));
-  d.reports.forEach(r => {
-    const c = el('div', 'admin-card'); c.append(el('div', 'meta', new Date(r.time).toLocaleString() + ' · ' + r.reason + ' · user ' + r.short + ' · reported ' + r.timesReported + 'x' + (r.banned ? ' · BANNED' : '')));
-    r.snapshot.forEach(m => c.append(el('div', 'admin-msg ' + m.who, (m.who === 'reported' ? 'Reported user: ' : 'Reporter: ') + m.text)));
-    if (!r.banned) { const b = el('button', 'secondary-btn', 'Ban this user'); b.onclick = () => confirm('Ban user ' + r.short + '?') && act('/api/admin/ban', { reportId: r.id }); c.append(b); }
-    out.append(c);
-  });
-  if (d.bans.length) { out.append(el('h2', '', 'Banned')); d.bans.forEach(x => { const c = el('div', 'admin-card'); c.append(el('div', 'meta', 'user ' + x.short + ' · ' + new Date(x.time).toLocaleString())); const b = el('button', 'secondary-btn', 'Unban'); b.onclick = () => act('/api/admin/unban', { short: x.short }); c.append(b); out.append(c); }); }
-}
-token ? load() : login();
-setInterval(() => token && load(), 15000);
+const $=s=>document.querySelector(s),loginView=$('#loginView'),dashboard=$('#dashboard');
+async function api(path,body){const r=await fetch(path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json'},credentials:'same-origin',...(body?{body:JSON.stringify(body)}:{})});let data={};try{data=await r.json()}catch{}return {ok:r.ok,status:r.status,data}}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function showDashboard(){loginView.classList.add('hidden');dashboard.classList.remove('hidden');loadStats()}
+async function loadStats(){const r=await api('/api/admin/stats');if(r.status===401){dashboard.classList.add('hidden');loginView.classList.remove('hidden');return}if(!r.ok){$('#lastUpdated').textContent=r.data.error||'Could not load status.';return}const d=r.data;$('#onlineCount').textContent=d.online;$('#activeChats').textContent=d.activeChats;$('#waitingCount').textContent=d.waiting;$('#matchCount').textContent=d.totalMatches;$('#safetyCount').textContent=d.totalSafetyDisconnects;$('#reportCount').textContent=d.totalReports;$('#lastUpdated').textContent='Updated '+new Date(d.generatedAt).toLocaleString();const reports=$('#reports');reports.innerHTML='';if(!d.recentReports.length)reports.innerHTML='<div class="empty-report">No reports in this server session.</div>';else d.recentReports.forEach(r=>{const row=document.createElement('div');row.className='report-row';const reason=document.createElement('span');reason.textContent=(r.reason||'other').replace('-', ' ');const time=document.createElement('time');time.textContent=new Date(r.createdAt).toLocaleString();row.append(reason,time);reports.append(row)});const summary=$('#reportSummary');summary.innerHTML='';const reasons=Object.entries(d.reportsByReason||{});if(!reasons.length)summary.innerHTML='<div class="empty-report">No report categories yet.</div>';else reasons.forEach(([reason,count])=>{const row=document.createElement('div');row.className='summary-row';const label=document.createElement('span');label.textContent=reason.replace('-', ' ');const value=document.createElement('strong');value.textContent=count;row.append(label,value);summary.append(row)})}
+$('#loginForm').onsubmit=async e=>{e.preventDefault();$('#loginError').textContent='';const r=await api('/api/admin/login',{token:$('#tokenInput').value});if(r.ok){$('#tokenInput').value='';showDashboard()}else $('#loginError').textContent=r.data.error||'Sign-in failed.'};$('#refreshBtn').onclick=loadStats;$('#logoutBtn').onclick=async()=>{await api('/api/admin/logout',{});dashboard.classList.add('hidden');loginView.classList.remove('hidden')};api('/api/admin/stats').then(r=>{if(r.ok)showDashboard()});setInterval(()=>{if(!dashboard.classList.contains('hidden'))loadStats()},15000);

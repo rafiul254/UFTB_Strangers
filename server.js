@@ -111,7 +111,7 @@ function matchWaiting() {
     const index = queue.findIndex(id => { const b = people.get(id); return b && b.waiting && !b.room && isFresh(b) && compatible(a, b); });
     if (index < 0) { queue.push(aId); continue; }
     const bId = queue.splice(index, 1)[0], b = people.get(bId), roomId = crypto.randomUUID();
-    const room = { id: roomId, members: [aId, bId], messages: [], closed: false, createdAt: Date.now(), lastActivity: Date.now(), idExchange: null };
+    const room = { id: roomId, members: [aId, bId], messages: [], closed: false, createdAt: Date.now(), lastActivity: Date.now() };
     rooms.set(roomId, room); a.room = roomId; b.room = roomId; a.waiting = false; b.waiting = false;
   }
 }
@@ -146,22 +146,12 @@ function inspect(text) {
   const contactAsk = /\b(?:phone number|mobile number|cell number|your number|give me your number|contact info|email address|number dao|tomar number|tmr number)\b/i;
   const contactAskBn = /(?:তোমার|আপনার)\s*(?:ফোন|মোবাইল)?\s*নাম্বার|নাম্বার\s*দাও|ফোন\s*নাম্বার|মোবাইল\s*নাম্বার/;
   const phone = /(?:\+?\d[\d\s().-]{8,}\d)/;
-  const intentionalId = /\b(?:student|university|campus)\s*id\b|(?:^|\b)id\s*[:#-]|স্টুডেন্ট আইডি/i.test(t);
+  const studentIdMention = /\b(?:student|university|campus)\s*id\b|\bmy\s+id\b|স্টুডেন্ট\s*আইডি|শিক্ষার্থী\s*আইডি/i.test(t);
   if (addressAsk.test(t) || addressAskBn.test(t) || addressShare.test(t) || addressShareBn.test(t) || compactAddress || postalOrCoordinates) return 'location';
   if (nameAsk.test(t) || nameAskBn.test(t) || nameShare.test(t) || nameShareBn.test(t) || compactName) return 'name';
   if (SOCIAL_RE.some(r => r.test(raw))) return 'social';
-  if (contactAsk.test(t) || contactAskBn.test(t) || (phone.test(t) && !intentionalId)) return 'contact';
+  if (studentIdMention || contactAsk.test(t) || contactAskBn.test(t) || phone.test(t)) return 'contact';
   return '';
-}
-// Student IDs must go through the mutual exchange. Set STUDENT_ID_REGEX (e.g. "^\\d{7}$") to match UFTB's real ID format.
-const ID_RE = process.env.STUDENT_ID_REGEX ? new RegExp(process.env.STUDENT_ID_REGEX) : null;
-function requiresStudentIdExchange(text) {
-  const t = String(text || '').normalize('NFKC').replace(/[\u200B-\u200D\uFEFF]/g, '').toLowerCase();
-  const explicit = /\b(?:student|university|campus)\s*id\s*(?:is|:|#|-)|\bmy\s+id\s*(?:is|:|#)|স্টুডেন্ট আইডি|শিক্ষার্থী আইডি/i.test(t);
-  const digits = t.replace(/\D/g, '');
-  if (/^(?:01[3-9]\d{8}|8801[3-9]\d{8})$/.test(digits) && !explicit) return false;
-  if (ID_RE) return explicit || t.split(/[^a-z0-9-]+/i).some(w => ID_RE.test(w));
-  return explicit || /\b\d{7,12}\b/.test(t);
 }
 function removeFromQueue(sid) { let i; while ((i = queue.indexOf(sid)) !== -1) queue.splice(i, 1); }
 function disconnect(sid, reason = 'left') {
@@ -170,7 +160,7 @@ function disconnect(sid, reason = 'left') {
   const room = roomFor(sid);
   if (room) {
     if (!room.closed) { room.lastActivity = Date.now(); room.closed = true; room.endedBy = sid; room.endReason = reason; }
-    room.messages = []; room.idExchange = null;
+    room.messages = [];
   }
   p.room = null;
 }
@@ -255,24 +245,16 @@ const server = http.createServer(async (req, res) => {
         if (!room) return json(res, 200, { status: p.waiting ? 'waiting' : 'idle' });
         if (room.closed) return json(res, 200, { status: 'ended', reason: room.endReason, byMe: room.endedBy === sid });
         const messages = room.messages.slice(p.cursor).filter(m => m.from !== sid).map(m => ({ text: m.text, time: m.time })); p.cursor = room.messages.length;
-        let exchange = null;
-        const ex = room.idExchange;
-        if (ex) {
-          if (ex.status === 'complete') exchange = { status: 'complete', partnerId: ex.entries[room.members.find(id => id !== sid)] };
-          else if (ex.status === 'pending') exchange = { status: 'pending', incoming: ex.requester !== sid };
-          else exchange = { status: ex.status };
-        }
-        return json(res, 200, { status: 'matched', messages, exchange });
+        return json(res, 200, { status: 'matched', messages });
       }
       if (req.method === 'POST' && url.pathname === '/api/message') {
         const { sid, text } = await readBody(req), p = people.get(sid), room = roomFor(sid);
         if (!p || !room || room.closed) return json(res, 409, { error: 'Chat is no longer active.' });
         const message = String(text || '').trim();
         if (!message || message.length > 1000) return json(res, 400, { error: 'Messages must be 1–1000 characters.' });
-        if (requiresStudentIdExchange(message)) return json(res, 200, { requiresExchange: true });
         const violation = inspect(message);
         if (violation) {
-          room.lastActivity = Date.now(); room.closed = true; room.endedBy = sid; room.endReason = violation; room.messages = []; room.idExchange = null; p.room = null;
+          room.lastActivity = Date.now(); room.closed = true; room.endedBy = sid; room.endReason = violation; room.messages = []; p.room = null;
           return json(res, 200, { blocked: true, reason: violation });
         }
         const now = Date.now();
@@ -283,23 +265,6 @@ const server = http.createServer(async (req, res) => {
         room.messages.push(item);
         if (room.messages.length > 300) room.messages.splice(0, room.messages.length - 300);
         room.lastActivity = now;
-        return json(res, 200, { ok: true });
-      }
-      if (req.method === 'POST' && url.pathname === '/api/id-exchange') {
-        const { sid, action, studentId } = await readBody(req), p = people.get(sid), room = roomFor(sid);
-        if (!p || !room || room.closed) return json(res, 409, { error: 'Chat is no longer active.' });
-        const validId = String(studentId || '').trim();
-        const idLooksLikePhone = /^(?:01[3-9]\d{8}|8801[3-9]\d{8})$/.test(validId);
-        if (action !== 'decline' && (!/^[A-Za-z0-9][A-Za-z0-9-]{2,29}$/.test(validId) || !/\d/.test(validId) || idLooksLikePhone)) return json(res, 400, { error: 'Enter a student ID with letters/numbers/hyphens and at least one digit, not a phone number.' });
-        if (action === 'request') {
-          if (room.idExchange && ['pending', 'complete'].includes(room.idExchange.status)) return json(res, 409, { error: room.idExchange.status === 'complete' ? 'IDs were already exchanged in this chat.' : 'An ID exchange request is already pending.' });
-          room.idExchange = { status: 'pending', requester: sid, entries: { [sid]: validId } };
-        }
-        else if (action === 'accept' && room.idExchange && room.idExchange.status === 'pending' && room.idExchange.requester !== sid) {
-          room.idExchange.entries[sid] = validId; room.idExchange.status = 'complete';
-        } else if (action === 'decline' && room.idExchange && room.idExchange.status === 'pending' && room.idExchange.requester !== sid) {
-          room.idExchange.status = 'declined'; room.idExchange.entries = {};
-        } else return json(res, 409, { error: 'There is no exchange request to respond to.' });
         return json(res, 200, { ok: true });
       }
       if (req.method === 'POST' && url.pathname === '/api/action') {
@@ -313,7 +278,7 @@ const server = http.createServer(async (req, res) => {
           const target = partner?.identity || partner?.browserId || partnerSid;
           reports.unshift({ id: crypto.randomBytes(4).toString('hex'), time: Date.now(), reason: key, target, short: hmac('id:' + target).slice(0, 8), snapshot: room.messages.slice(-12).map(m => ({ who: m.from === sid ? 'reporter' : 'reported', text: m.text, time: m.time })) });
           if (reports.length > 200) reports.length = 200; }
-        room.lastActivity = Date.now(); room.closed = true; room.endedBy = sid; room.endReason = action; room.messages = []; room.idExchange = null;
+        room.lastActivity = Date.now(); room.closed = true; room.endedBy = sid; room.endReason = action; room.messages = [];
         p.room = null; p.waiting = true; p.joinedAt = Date.now(); p.cursor = 0; p.lastSeen = Date.now(); removeFromQueue(sid); queue.push(sid); matchWaiting();
         return json(res, 200, { ok: true, status: p.room ? 'matched' : 'waiting' });
       }
@@ -353,3 +318,4 @@ setInterval(() => {
   for (const [ip, b] of joinBuckets) if (b.reset < Date.now()) joinBuckets.delete(ip);
 }, 60_000).unref();
 server.listen(PORT, '0.0.0.0', () => console.log(`UFTB_strangers listening on ${PORT}`));
+
