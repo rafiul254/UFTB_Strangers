@@ -101,6 +101,11 @@ function compatible(a, b) {
   if (blockUntil && blockUntil <= Date.now()) blockedPairs.delete(key);
   return interest && blockUntil <= Date.now() && skipUntil <= Date.now();
 }
+const ICEBREAKERS = {
+  en: ["What's one thing you're oddly good at?", 'Which course surprised you the most so far?', 'Best food near campus, no arguments.', 'If you could add one rule to campus, what would it be?', "What song is stuck in your head this week?", 'Night owl or early bird? Defend your choice.', "What's a skill you want to learn before graduating?", "Last show or movie you couldn't stop watching?", "What's the most useful thing you've learned outside class?", 'Tea or coffee, and how do you take it?', 'Which tech trend is overrated, and which is underrated?', 'What would you build with a free weekend and no limits?', 'Describe your semester in three words.', 'Best place on campus to be alone and think?', 'What small thing made your day better recently?', 'Rain: love it or hate it?', 'Best advice a senior ever gave you?', 'Which language would you instantly master if you could?', 'Which game can you play for hours without getting bored?', 'Where do you want to be in five years?', "What's your most unpopular food opinion?", 'Which teacher explains things best, and how?', 'What book or video changed how you think?', "What's your go-to way to beat exam stress?", "What's the best trip you've ever taken?"],
+  bn: ['আজকের দিনটা কেমন গেল?', 'ক্যাম্পাসের সবচেয়ে মজার স্মৃতি কোনটা?', 'চা না কফি? কারণসহ বলুন!', 'এই সেমিস্টারে সবচেয়ে কঠিন কোর্স কোনটা মনে হয়েছে?', 'ক্যাম্পাসের আশপাশে সবচেয়ে ভালো খাবার কোথায় পাওয়া যায়?', 'রাতজাগা পাখি নাকি ভোরের পাখি? যুক্তি দিন।', 'গ্র্যাজুয়েশনের আগে কোন দক্ষতাটা শিখতে চান?', 'সর্বশেষ কোন সিনেমা বা সিরিজ একটানা দেখে ফেলেছেন?', 'বৃষ্টির দিন আপনার কেমন লাগে?', 'একজন সিনিয়রের দেওয়া সেরা পরামর্শ কোনটা?', 'যেকোনো একটি ভাষা এক মুহূর্তে শিখে ফেলতে পারলে কোনটা বেছে নিতেন?', 'কোন গেম ঘণ্টার পর ঘণ্টা খেললেও বিরক্ত লাগে না?', 'পাঁচ বছর পর নিজেকে কোথায় দেখতে চান?', 'খাবার নিয়ে আপনার সবচেয়ে অদ্ভুত পছন্দ কোনটা?', 'ক্লাসের বাইরে শেখা সবচেয়ে কাজের জিনিস কী?', 'ফাঁকা একটা সপ্তাহান্ত পেলে কী বানাতে চাইতেন?', 'আপনার প্রিয় গান কোনটা, আর কেন?', 'কোন প্রযুক্তি নিয়ে সবচেয়ে বেশি কৌতূহল?', 'ছোটবেলার সবচেয়ে প্রিয় কার্টুন কোনটা ছিল?', 'সেমিস্টার শেষের চাপ সামলান কীভাবে?', 'যে বইটা সবার পড়া উচিত বলে মনে করেন, সেটা কী?', 'ক্যাম্পাসে একটা নিয়ম বদলাতে পারলে কোনটা বদলাতেন?', 'সবচেয়ে মনে রাখার মতো ভ্রমণ কোনটা ছিল?', 'তিন শব্দে আপনার এই সেমিস্টার বর্ণনা করুন।', 'আপনার সবচেয়ে বড় শখ কী?']
+};
+const ICEBREAKER_COOLDOWN_MS = 10000;
 const STALE_WAIT_MS = Number(process.env.STALE_WAIT_MS || 30000), STALE_CHAT_MS = Number(process.env.STALE_CHAT_MS || 75000);
 const isFresh = p => !!p && Date.now() - (p.lastSeen || 0) < STALE_WAIT_MS;
 function matchWaiting() {
@@ -111,7 +116,7 @@ function matchWaiting() {
     const index = queue.findIndex(id => { const b = people.get(id); return b && b.waiting && !b.room && isFresh(b) && compatible(a, b); });
     if (index < 0) { queue.push(aId); continue; }
     const bId = queue.splice(index, 1)[0], b = people.get(bId), roomId = crypto.randomUUID();
-    const room = { id: roomId, members: [aId, bId], messages: [], closed: false, createdAt: Date.now(), lastActivity: Date.now() };
+    const room = { id: roomId, members: [aId, bId], messages: [], seq: 0, seen: {}, typing: {}, closed: false, createdAt: Date.now(), lastActivity: Date.now() };
     rooms.set(roomId, room); a.room = roomId; b.room = roomId; a.waiting = false; b.waiting = false;
   }
 }
@@ -146,12 +151,22 @@ function inspect(text) {
   const contactAsk = /\b(?:phone number|mobile number|cell number|your number|give me your number|contact info|email address|number dao|tomar number|tmr number)\b/i;
   const contactAskBn = /(?:তোমার|আপনার)\s*(?:ফোন|মোবাইল)?\s*নাম্বার|নাম্বার\s*দাও|ফোন\s*নাম্বার|মোবাইল\s*নাম্বার/;
   const phone = /(?:\+?\d[\d\s().-]{8,}\d)/;
-  const studentIdMention = /\b(?:student|university|campus)\s*id\b|\bmy\s+id\b|স্টুডেন্ট\s*আইডি|শিক্ষার্থী\s*আইডি/i.test(t);
+  const intentionalId = /\b(?:student|university|campus)\s*id\b|(?:^|\b)id\s*[:#-]|স্টুডেন্ট আইডি/i.test(t);
   if (addressAsk.test(t) || addressAskBn.test(t) || addressShare.test(t) || addressShareBn.test(t) || compactAddress || postalOrCoordinates) return 'location';
   if (nameAsk.test(t) || nameAskBn.test(t) || nameShare.test(t) || nameShareBn.test(t) || compactName) return 'name';
   if (SOCIAL_RE.some(r => r.test(raw))) return 'social';
-  if (studentIdMention || contactAsk.test(t) || contactAskBn.test(t) || phone.test(t)) return 'contact';
+  if (contactAsk.test(t) || contactAskBn.test(t) || (phone.test(t) && !intentionalId)) return 'contact';
   return '';
+}
+const PUBLIC_DIR = path.join(ROOT, 'public');
+const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json; charset=utf-8' };
+function resolvePublic(urlPath) {
+  let p; try { p = decodeURIComponent(urlPath); } catch { return null; }
+  if (p === '/') p = '/index.html'; else if (p === '/admin') p = '/admin.html';
+  if (p.includes('\0') || p.includes('\\') || p.split('/').includes('..')) return null;
+  const type = MIME[path.extname(p).toLowerCase()]; if (!type) return null;
+  const file = path.join(PUBLIC_DIR, p);
+  return file.startsWith(PUBLIC_DIR + path.sep) ? { file, type } : null;
 }
 function removeFromQueue(sid) { let i; while ((i = queue.indexOf(sid)) !== -1) queue.splice(i, 1); }
 function disconnect(sid, reason = 'left') {
@@ -244,8 +259,9 @@ const server = http.createServer(async (req, res) => {
         if (p.room && !room) { p.room = null; return json(res, 200, { status: 'ended', reason: 'lost', byMe: false }); }
         if (!room) return json(res, 200, { status: p.waiting ? 'waiting' : 'idle' });
         if (room.closed) return json(res, 200, { status: 'ended', reason: room.endReason, byMe: room.endedBy === sid });
-        const messages = room.messages.slice(p.cursor).filter(m => m.from !== sid).map(m => ({ text: m.text, time: m.time })); p.cursor = room.messages.length;
-        return json(res, 200, { status: 'matched', messages });
+        const messages = room.messages.slice(p.cursor).filter(m => m.from !== sid).map(m => (m.kind ? { id: m.id, text: m.text, time: m.time, kind: m.kind } : { id: m.id, text: m.text, time: m.time })); p.cursor = room.messages.length;
+        const partnerSid = room.members.find(id => id !== sid);
+        return json(res, 200, { status: 'matched', messages, peerTyping: (room.typing[partnerSid] || 0) > Date.now() - 4000, peerSeen: room.seen[partnerSid] || 0 });
       }
       if (req.method === 'POST' && url.pathname === '/api/message') {
         const { sid, text } = await readBody(req), p = people.get(sid), room = roomFor(sid);
@@ -261,10 +277,37 @@ const server = http.createServer(async (req, res) => {
         p.messageTimes = (p.messageTimes || []).filter(time => now - time < 5000);
         if (p.messageTimes.length >= 8) return json(res, 429, { error: 'Please slow down and give the conversation a moment.' });
         p.messageTimes.push(now);
-        const item = { from: sid, text: message, time: now };
+        const item = { id: ++room.seq, from: sid, text: message, time: now };
         room.messages.push(item);
         if (room.messages.length > 300) room.messages.splice(0, room.messages.length - 300);
-        room.lastActivity = now;
+        room.lastActivity = now; room.typing[sid] = 0;
+        return json(res, 200, { ok: true, id: item.id });
+      }
+      if (req.method === 'POST' && url.pathname === '/api/typing') {
+        const { sid } = await readBody(req), room = roomFor(sid);
+        if (!people.get(sid) || !room || room.closed) return json(res, 409, { error: 'no_room' });
+        room.typing[sid] = Date.now(); return json(res, 200, { ok: true });
+      }
+      if (req.method === 'POST' && url.pathname === '/api/seen') {
+        const { sid } = await readBody(req), room = roomFor(sid);
+        if (!people.get(sid) || !room || room.closed) return json(res, 409, { error: 'no_room' });
+        room.seen[sid] = room.seq; return json(res, 200, { ok: true });
+      }
+      if (req.method === 'GET' && url.pathname === '/api/icebreakers') {
+        const pool = ICEBREAKERS[url.searchParams.get('lang') === 'bn' ? 'bn' : 'en'], n = Math.max(1, Math.min(5, parseInt(url.searchParams.get('n') || '3', 10) || 3));
+        const idx = pool.map((_, i) => i); for (let i = idx.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [idx[i], idx[j]] = [idx[j], idx[i]]; }
+        return json(res, 200, { questions: idx.slice(0, n).map(i => pool[i]) });
+      }
+      if (req.method === 'POST' && url.pathname === '/api/icebreaker') {
+        const { sid, lang } = await readBody(req), p = people.get(sid), room = roomFor(sid);
+        if (!p || !room || room.closed) return json(res, 409, { error: 'no_room' });
+        const now = Date.now(), wait = (room.lastIcebreaker || 0) + ICEBREAKER_COOLDOWN_MS - now;
+        if (wait > 0) return json(res, 429, { error: 'cooldown', retryIn: wait });
+        const pool = ICEBREAKERS[lang === 'bn' ? 'bn' : 'en'], used = room.usedIce || (room.usedIce = new Set());
+        let fresh = pool.map((_, i) => i).filter(i => !used.has(i)); if (!fresh.length) { used.clear(); fresh = pool.map((_, i) => i); }
+        const pick = fresh[crypto.randomInt(fresh.length)]; used.add(pick);
+        room.lastIcebreaker = now; room.lastActivity = now;
+        room.messages.push({ id: ++room.seq, from: 'system', kind: 'icebreaker', text: pool[pick], time: now });
         return json(res, 200, { ok: true });
       }
       if (req.method === 'POST' && url.pathname === '/api/action') {
@@ -288,13 +331,13 @@ const server = http.createServer(async (req, res) => {
       return json(res, 404, { error: 'Not found' });
     } catch (e) { console.error('Request handler error:', e?.message || 'unknown'); return json(res, 400, { error: 'Invalid request' }); }
   }
-  const PUBLIC = { '/': ['index.html', 'text/html; charset=utf-8'], '/index.html': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/styles.css': ['styles.css', 'text/css; charset=utf-8'], '/uftb-mark.png': ['uftb-mark.png', 'image/png'], '/admin': ['admin.html', 'text/html; charset=utf-8'], '/admin.js': ['admin.js', 'text/javascript; charset=utf-8'] };
-  const entry = PUBLIC[url.pathname];
   securityHeaders(res);
-  if (!entry || (req.method !== 'GET' && req.method !== 'HEAD')) { res.writeHead(404, { 'Cache-Control': 'no-store' }); return res.end('Not found'); }
-  fs.readFile(path.join(ROOT, entry[0]), (err, data) => {
+  const asset = (req.method === 'GET' || req.method === 'HEAD') ? resolvePublic(url.pathname) : null;
+  if (!asset) { res.writeHead(404, { 'Cache-Control': 'no-store' }); return res.end('Not found'); }
+  fs.readFile(asset.file, (err, data) => {
     if (err) { res.writeHead(404, { 'Cache-Control': 'no-store' }); return res.end('Not found'); }
-    res.writeHead(200, { 'Content-Type': entry[1], 'Cache-Control': entry[0].endsWith('.png') ? 'public, max-age=86400' : 'no-cache' }); res.end(data);
+    res.writeHead(200, { 'Content-Type': asset.type, 'Cache-Control': asset.type === 'image/png' ? 'public, max-age=86400' : 'no-cache' });
+    res.end(req.method === 'HEAD' ? undefined : data);
   });
 });
 
@@ -318,4 +361,3 @@ setInterval(() => {
   for (const [ip, b] of joinBuckets) if (b.reset < Date.now()) joinBuckets.delete(ip);
 }, 60_000).unref();
 server.listen(PORT, '0.0.0.0', () => console.log(`UFTB_strangers listening on ${PORT}`));
-

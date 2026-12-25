@@ -84,3 +84,5 @@ $RECYCLE.BIN/
 *.sublime-project
 *.sublime-workspace
 *.code-workspace
+.superpowers/
+node_modules/
