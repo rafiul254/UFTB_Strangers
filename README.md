@@ -174,7 +174,7 @@ Never commit secrets; set them in your host's dashboard.
 
 ## Deployment
 
-A server application: static hosts such as GitHub Pages will not work. Run **one instance** on an always-on Node host. A `render.yaml` blueprint and a `Dockerfile` are included; see [DEPLOY.md](DEPLOY.md). Health check: `GET /health`.
+A server application: static hosts such as GitHub Pages will not work. Run **one instance** on an always-on Node host. A `render.yaml` blueprint and a `Dockerfile` are included. Health check: `GET /health`.
 
 ## Moderation
 
@@ -221,6 +221,7 @@ Fork, create a branch, commit, open a pull request. Open an issue first for bigg
 
 ## License
 
-Released under the [MIT License](LICENSE). Copyright (c) 2026 Rafi
+Released under the [MIT License](LICENSE). Copyright (c) 2026 Rafiul Islam
 
 <div align="center"><sub>Made for the University of Frontier Technology, Bangladesh.</sub></div>
+
