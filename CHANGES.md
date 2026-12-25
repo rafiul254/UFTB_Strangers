@@ -34,7 +34,7 @@
 - Bug fix: an expired session now shows a clear message instead of leaving the user stuck on the waiting screen
 - Decorative card shadow no longer pokes outside the phone screen; admin buttons spaced
 
-# v5: premium redesign
+# v2: premium redesign
 - New minimal home page and full-screen chat; side panel, banners, prompt chips and the student-ID exchange are gone (IDs are now plain chat text)
 - Icebreaker button adds a question card for both people (50 questions, EN and BN, 10 s cooldown)
 - EN | বাংলা switch (no "UI" wording) and light / dark theme on every screen, including /admin; both remembered
@@ -42,8 +42,6 @@
 - Restyled admin page; waiting, leave, block, report and verification sheets; inline "chat ended" notice
 - Tests with node:test (29): server, i18n, landing, chat helpers, admin, verification
 - Fixed: a variable named hit shadowed the rate-limit helper and would have broken verification and admin sign-in
-
-# v6: live feel, install, share
 - Typing dots and a "Seen" tag (new endpoints `/api/typing` and `/api/seen`; messages now carry ids)
 - Gentle generated sounds (match, message, icebreaker) and short haptics, with one Sound & haptics switch on the home page and in the chat menu
 - Tab title `(1) New message · UFTB_strangers` while the tab is hidden or unfocused
